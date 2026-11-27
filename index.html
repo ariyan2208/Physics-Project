@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ভূমিকম্প-প্রতিরোধী স্মার্ট ভবন | 3D ফিজিক্স প্রজেক্ট</title>
+    <!-- Tailwind CSS লোড করা হচ্ছে -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- বাংলা ফন্ট (Hind Siliguri) -->
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js এবং OrbitControls CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Hind Siliguri', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0b1120;
+            color: #f8fafc;
+            user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+        /* কাস্টম রেঞ্জ স্লাইডার */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 999px;
+        }
+        /* কাস্টম স্ক্রলবার */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D ক্যানভাস কন্টেইনার -->
+    <div id="canvas-container"></div>
+
+    <!-- উপরের হেডার বার -->
+    <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="glass-panel px-4 py-2.5 rounded-2xl pointer-events-auto flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg">
+                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-base sm:text-lg font-bold text-white leading-tight">ভূমিকম্প-প্রতিরোধী স্মার্ট ভবন</h1>
+                <p class="text-xs text-sky-300">Base Isolation ও Tuned Mass Damper (TMD) ফিজিক্স প্রজেক্ট</p>
+            </div>
+        </div>
+
+        <!-- ক্যামেরা অ্যাঙ্গেল ও উপস্থাপনা গাইড বাটন -->
+        <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+            <div class="glass-panel p-1.5 rounded-xl flex items-center gap-1 text-xs sm:text-sm">
+                <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn px-3 py-1.5 rounded-lg bg-sky-600 text-white font-medium transition">সম্পূর্ণ দৃশ্য</button>
+                <button onclick="setCameraView('base')" id="cam-base" class="cam-btn px-3 py-1.5 rounded-lg hover:bg-slate-700/70 text-slate-200 transition">বেস আইসোলেটর</button>
+                <button onclick="setCameraView('damper')" id="cam-damper" class="cam-btn px-3 py-1.5 rounded-lg hover:bg-slate-700/70 text-slate-200 transition">টপ ড্যাম্পার</button>
+            </div>
+
+            <button onclick="toggleGuideModal(true)" class="glass-panel hover:bg-emerald-600/80 bg-emerald-600/60 border-emerald-400/40 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition shadow-lg">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+                </svg>
+                সহজ ব্যাখ্যা ও উপস্থাপনা গাইড
+            </button>
+        </div>
+    </header>
+
+    <!-- ভবনের উপরের ফ্লোটিং লেবেল (3D পজিশন অনুযায়ী আপডেট হবে) -->
+    <div id="label-left" class="fixed z-10 pointer-events-none transform -translate-x-1/2 -translate-y-full transition-opacity duration-200">
+        <div class="bg-rose-950/85 border border-rose-500/60 px-3 py-1.5 rounded-xl text-center shadow-lg backdrop-blur-md">
+            <div class="text-xs sm:text-sm font-bold text-rose-300">সাধারণ ভবন (Conventional)</div>
+            <div class="text-[11px] text-rose-200/80">কোনো সুরক্ষা প্রযুক্তি নেই</div>
+        </div>
+    </div>
+
+    <div id="label-right" class="fixed z-10 pointer-events-none transform -translate-x-1/2 -translate-y-full transition-opacity duration-200">
+        <div class="bg-emerald-950/85 border border-emerald-500/60 px-3 py-1.5 rounded-xl text-center shadow-lg backdrop-blur-md">
+            <div class="text-xs sm:text-sm font-bold text-emerald-300">স্মার্ট ভবন (Seismic-Protected)</div>
+            <div class="text-[11px] text-emerald-200/80">Base Isolation + Mass Damper</div>
+        </div>
+    </div>
+
+    <!-- বাম পাশের কন্ট্রোল প্যানেল -->
+    <aside class="fixed bottom-3 left-3 z-20 w-[calc(100vw-24px)] sm:w-80 glass-panel rounded-2xl p-4 flex flex-col gap-3.5 max-h-[55vh] sm:max-h-[82vh] overflow-y-auto">
+        <!-- ভূমিকম্প শুরু/বন্ধ বাটন -->
+        <div class="flex items-center gap-2">
+            <button id="toggle-quake-btn" onclick="toggleEarthquake()" class="flex-1 py-2.5 px-4 rounded-xl font-bold text-sm sm:text-base text-white bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 shadow-lg shadow-rose-900/40 flex items-center justify-center gap-2 transition active:scale-95">
+                <span id="quake-btn-icon">▶</span>
+                <span id="quake-btn-text">ভূমিকম্প শুরু করুন</span>
+            </button>
+            <button onclick="resetSimulation()" title="রিসেট করুন" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/50 text-slate-200 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- রিখটার স্কেল মাত্রা স্লাইডার -->
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+            <div class="flex justify-between items-center mb-1.5">
+                <label class="text-xs sm:text-sm font-medium text-slate-200">ভূমিকম্পের মাত্রা (রিখটার স্কেল)</label>
+                <span id="mag-value" class="text-sm font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-500/30">6.5</span>
+            </div>
+            <input type="range" id="mag-slider" min="3.0" max="8.5" step="0.1" value="6.5" class="w-full">
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                <span>৩.০ (মৃদু)</span>
+                <span>৬.০ (মাঝারি)</span>
+                <span>৮.৫ (প্রলয়ংকরী)</span>
+            </div>
+        </div>
+
+        <!-- কম্পাঙ্ক (Frequency) স্লাইডার - অনুনাদ বোঝানোর জন্য -->
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+            <div class="flex justify-between items-center mb-1.5">
+                <label class="text-xs sm:text-sm font-medium text-slate-200">তরঙ্গ কম্পাঙ্ক (Frequency)</label>
+                <span id="freq-value" class="text-sm font-bold text-sky-400 bg-sky-950/60 px-2 py-0.5 rounded-md border border-sky-500/30">1.8 Hz</span>
+            </div>
+            <input type="range" id="freq-slider" min="0.5" max="3.5" step="0.1" value="1.8" class="w-full">
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                <span>০.৫ Hz</span>
+                <span class="text-amber-300 font-medium">১.৮ Hz (অনুনাদ/Resonance)</span>
+                <span>৩.৫ Hz</span>
+            </div>
+        </div>
+
+        <!-- স্মার্ট ভবনের প্রযুক্তি সুইচসমূহ -->
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50 flex flex-col gap-2.5">
+            <div class="text-xs font-semibold text-sky-300 uppercase tracking-wider">স্মার্ট ভবনের সুরক্ষা প্রযুক্তি</div>
+            
+            <!-- Base Isolation Toggle -->
+            <label class="flex items-center justify-between cursor-pointer">
+                <div>
+                    <div class="text-xs sm:text-sm font-medium text-white">১. বেস আইসোলেশন (Base Isolation)</div>
+                    <div class="text-[11px] text-slate-400">ভিত্তিতে রাবার-লিড বিয়ারিং</div>
+                </div>
+                <input type="checkbox" id="toggle-base-iso" checked class="sr-only peer">
+                <div class="relative w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+            </label>
+
+            <!-- Tuned Mass Damper Toggle -->
+            <label class="flex items-center justify-between cursor-pointer pt-1 border-t border-slate-800">
+                <div>
+                    <div class="text-xs sm:text-sm font-medium text-white">২. টিউনড মাস ড্যাম্পার (TMD)</div>
+                    <div class="text-[11px] text-slate-400">ছাদে ঝুলন্ত পেন্ডুলাম গোলক</div>
+                </div>
+                <input type="checkbox" id="toggle-tmd" checked class="sr-only peer">
+                <div class="relative w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+            </label>
+        </div>
+    </aside>
+
+    <!-- ডান পাশের লাইভ ফিজিক্স ড্যাশবোর্ড -->
+    <aside class="hidden md:flex fixed bottom-3 right-3 z-20 w-80 glass-panel rounded-2xl p-4 flex-col gap-3">
+        <div class="flex items-center justify-between border-b border-slate-700/70 pb-2">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                লাইভ ফিজিক্স তুলনা (Live Metrics)
+            </h2>
+        </div>
+
+        <!-- সাধারণ ভবনের অবস্থা -->
+        <div class="bg-rose-950/30 border border-rose-500/30 rounded-xl p-3">
+            <div class="flex justify-between items-center mb-1.5">
+                <span class="text-xs font-bold text-rose-300">সাধারণ ভবন (সুরক্ষাহীন)</span>
+                <span id="conv-status" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">স্থিতিশীল</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="bg-slate-900/60 p-2 rounded-lg">
+                    <div class="text-slate-400 text-[10px]">সর্বোচ্চ দোলন (Sway)</div>
+                    <div id="conv-sway" class="font-bold text-white text-sm">0.0 cm</div>
+                </div>
+                <div class="bg-slate-900/60 p-2 rounded-lg">
+                    <div class="text-slate-400 text-[10px]">কাঠামোগত চাপ (Stress)</div>
+                    <div id="conv-stress" class="font-bold text-rose-400 text-sm">0%</div>
+                </div>
+            </div>
+            <!-- স্ট্রেস বার -->
+            <div class="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                <div id="conv-bar" class="bg-rose-500 h-full transition-all duration-100" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- স্মার্ট ভবনের অবস্থা -->
+        <div class="bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-3">
+            <div class="flex justify-between items-center mb-1.5">
+                <span class="text-xs font-bold text-emerald-300">স্মার্ট ভবন (সুরক্ষিত)</span>
+                <span id="smart-status" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">নিরাপদ</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="bg-slate-900/60 p-2 rounded-lg">
+                    <div class="text-slate-400 text-[10px]">সর্বোচ্চ দোলন (Sway)</div>
+                    <div id="smart-sway" class="font-bold text-white text-sm">0.0 cm</div>
+                </div>
+                <div class="bg-slate-900/60 p-2 rounded-lg">
+                    <div class="text-slate-400 text-[10px]">কাঠামোগত চাপ (Stress)</div>
+                    <div id="smart-stress" class="font-bold text-emerald-400 text-sm">0%</div>
+                </div>
+            </div>
+            <!-- স্ট্রেস বার -->
+            <div class="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                <div id="smart-bar" class="bg-emerald-500 h-full transition-all duration-100" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- রঙের নির্দেশিকা -->
+        <div class="text-[11px] text-slate-300 bg-slate-900/50 p-2.5 rounded-xl flex items-center justify-between">
+            <span>চাপের রঙ:</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> নিরাপদ</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> মাঝারি</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> বিপজ্জনক</span>
+        </div>
+    </aside>
+
+    <!-- উপস্থাপনা ও ফিজিক্স ব্যাখ্যা মডাল (Presentation Guide Modal) -->
+    <div id="guide-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+        <div class="glass-panel max-w-2xl w-full rounded-3xl p-6 sm:p-8 max-h-[88vh] overflow-y-auto border border-sky-500/30 relative">
+            <button onclick="toggleGuideModal(false)" class="absolute top-5 right-5 w-9 h-9 rounded-full bg-slate-800 hover:bg-rose-600 text-white flex items-center justify-center transition">✕</button>
+            
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-12 h-12 rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-2xl">🏢</div>
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-bold text-white">সহজ ব্যাখ্যা ও প্রজেক্ট উপস্থাপনা গাইড</h2>
+                    <p class="text-xs sm:text-sm text-sky-300">যেভাবে আপনি বিচারক বা দর্শকদের সামনে প্রজেক্টটি বুঝিয়ে বলবেন</p>
+                </div>
+            </div>
+
+            <div class="space-y-4 text-sm sm:text-base text-slate-200 leading-relaxed">
+                <!-- ১. সমস্যা -->
+                <div class="bg-rose-950/35 border border-rose-500/30 p-4 rounded-2xl">
+                    <h3 class="font-bold text-rose-300 text-base sm:text-lg mb-1">১. সমস্যা: ভূমিকম্পে ভবন কেন ধসে পড়ে? (জড়তা ও অনুনাদ)</h3>
+                    <p class="text-slate-300 text-sm">
+                        নিউটনের গতির প্রথম সূত্র বা <strong>জড়তার (Inertia)</strong> কারণে ভূমিকম্পের সময় মাটি হঠাৎ সরে গেলে ভবনের নিচের অংশ মাটির সাথে সরে যায়, কিন্তু উপরের অংশ স্থির থাকতে চায়। ফলে ভবনের কলাম ও বিমে প্রচণ্ড মোচড় বা <strong>Shear Stress</strong> তৈরি হয়। এছাড়া ভূমিকম্পের কম্পাঙ্ক ভবনের নিজস্ব কম্পাঙ্কের সাথে মিলে গেলে <strong>অনুনাদ (Resonance)</strong> সৃষ্টি হয় এবং সাধারণ ভবন (বাম পাশের ভবন) তীব্রভাবে দুলে ধসে পড়ে।
+                    </p>
+                </div>
+
+                <!-- ২. ফিজিক্সের সমাধান -->
+                <div class="bg-sky-950/35 border border-sky-500/30 p-4 rounded-2xl">
+                    <h3 class="font-bold text-sky-300 text-base sm:text-lg mb-2">২. ফিজিক্সের ২টি কার্যকর সমাধান (ডান পাশের স্মার্ট ভবন)</h3>
+                    <ul class="space-y-2.5 text-sm text-slate-300">
+                        <li class="flex gap-2.5">
+                            <span class="font-bold text-emerald-400">ক)</span>
+                            <div>
+                                <strong class="text-white">বেস আইসোলেশন (Base Isolation):</strong> ভবনের ভিত্তি ও মাটির মাঝখানে রাবার ও সিসার তৈরি নমনীয় বিয়ারিং (Lead-Rubber Bearings) বসানো হয়। মাটি কাঁপলেও এই স্তরটি স্প্রিংয়ের মতো কম্পন শোষণ করে নেয়, ফলে মাটির কম্পন ভবনের মূল কাঠামোয় পৌঁছাতে পারে না।
+                            </div>
+                        </li>
+                        <li class="flex gap-2.5">
+                            <span class="font-bold text-emerald-400">খ)</span>
+                            <div>
+                                <strong class="text-white">টিউনড মাস ড্যাম্পার (Tuned Mass Damper - TMD):</strong> ভবনের ছাদে একটি বিশাল ওজনের পেন্ডুলাম গোলক ঝোলানো থাকে। ভবন যখন ডানদিকে হেলে যায়, জড়তা ও ভরবেগের সংরক্ষণ সূত্র অনুযায়ী গোলকটি বামদিকে (বিপরীত দিকে) দোলে। এই বিপরীত দোলন ভবনের কম্পন শক্তিকে নাকচ (Cancel) করে দেয়। (তাইওয়ানের বিখ্যাত <em>Taipei 101</em> ভবনে এই প্রযুক্তি ব্যবহৃত হয়েছে)।
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- ৩. সমাজের উপকারিতা -->
+                <div class="bg-emerald-950/35 border border-emerald-500/30 p-4 rounded-2xl">
+                    <h3 class="font-bold text-emerald-300 text-base sm:text-lg mb-1">৩. সমাজের কী ক্ষতি থেকে রক্ষা করবে?</h3>
+                    <p class="text-slate-300 text-sm">
+                        বাংলাদেশসহ বিশ্বের ভূমিকম্পপ্রবণ অঞ্চলগুলোতে বড় মাত্রার ভূমিকম্প হলে অপরিকল্পিত বহুতল ভবন ধসে হাজারো মানুষের প্রাণহানি ও কোটি কোটি টাকার সম্পদ নষ্ট হতে পারে। হাসপাতাল, স্কুল, ফায়ার সার্ভিস ও আবাসিক ভবনে এই ফিজিক্স প্রযুক্তি প্রয়োগ করলে ভূমিকম্পের সময় ভবন অক্ষত থাকবে এবং মানুষের জীবন সুরক্ষিত থাকবে।
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-end">
+                <button onclick="toggleGuideModal(false)" class="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold transition">বুঝেছি, সিমুলেশন দেখুন</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // ১. গ্লোবাল ভেরিয়েবল ও ফিজিক্স স্টেট
+        // ==========================================
+        let scene, camera, renderer, controls;
+        let groundGroup, convBuilding, smartBuilding;
+        let baseIsolators = [];
+        let tmdGroup, tmdSphere, tmdCable;
+        let convColumns = [], smartColumns = [];
+        let crackMeshes = [];
+        let seismicWaves = [];
+
+        // সিমুলেশন প্যারামিটার
+        const simState = {
+            isRunning: false,
+            time: 0,
+            magnitude: 6.5,
+            frequency: 1.8, // Hz (১.৮ Hz হলো সাধারণ ভবনের প্রাকৃতিক কম্পাঙ্ক / Resonance)
+            baseIsolationEnabled: true,
+            tmdEnabled: true,
+            groundX: 0,
+            // ফিজিক্স অসিলেটর স্টেট (Displacement & Velocity)
+            convX: 0,
+            convV: 0,
+            smartBaseX: 0,
+            smartBaseV: 0,
+            smartTopX: 0,
+            smartTopV: 0,
+            tmdAngle: 0,
+            tmdOmega: 0
+        };
+
+        const NUM_FLOORS = 6;
+        const FLOOR_HEIGHT = 2.4;
+        const BUILDING_WIDTH = 4.6;
+        const BUILDING_DEPTH = 4.6;
+
+        // ==========================================
+        // ২. Three.js দৃশ্য ও লাইটিং সেটআপ
+        // ==========================================
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            // সিন তৈরি
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b1120);
+            scene.fog = new THREE.FogExp2(0x0b1120, 0.015);
+
+            // ক্যামেরা তৈরি
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(0, 14, 30);
+
+            // রেন্ডারার তৈরি
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // অরবিট কন্ট্রোল (মাউস ও টাচ দিয়ে ঘোরানো এবং জুম করা)
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.03; // মাটির নিচে ক্যামেরা যাওয়া আটকাবে
+            controls.minDistance = 8;
+            controls.maxDistance = 55;
+            controls.target.set(0, 7, 0);
+
+            // লাইটিং সেটআপ
+            const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.65);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+            dirLight.position.set(18, 32, 22);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 5;
+            dirLight.shadow.camera.far = 80;
+            const d = 22;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            const rimLight = new THREE.PointLight(0x38bdf8, 0.8, 50);
+            rimLight.position.set(-15, 18, -15);
+            scene.add(rimLight);
+
+            // স্থির বাইরের পরিবেশ (Reference Grid)
+            const outerGrid = new THREE.GridHelper(80, 40, 0x1e293b, 0x0f172a);
+            outerGrid.position.y = -0.6;
+            scene.add(outerGrid);
+
+            // শেক টেবিল বা ভূমিকম্পের মাটি তৈরি
+            createSeismicGround();
+
+            // বাম পাশের সাধারণ ভবন তৈরি
+            convBuilding = buildStructure(false);
+            convBuilding.position.set(-6.5, 0, 0);
+            groundGroup.add(convBuilding);
+
+            // ডান পাশের স্মার্ট ভবন তৈরি
+            smartBuilding = buildStructure(true);
+            smartBuilding.position.set(6.5, 0, 0);
+            groundGroup.add(smartBuilding);
+
+            // উইন্ডো রিসাইজ লিসেনার
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // ==========================================
+        // ৩. ভূমিকম্পের মাটি (Shake Table) তৈরি
+        // ==========================================
+        function createSeismicGround() {
+            groundGroup = new THREE.Group();
+            scene.add(groundGroup);
+
+            // মূল মাটির প্ল্যাটফর্ম
+            const groundGeo = new THREE.BoxGeometry(24, 1.2, 13);
+            const groundMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.8,
+                metalness: 0.2
+            });
+            const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+            groundMesh.position.y = -0.6;
+            groundMesh.receiveShadow = true;
+            groundGroup.add(groundMesh);
+
+            // মাটির উপরে গ্রিড লাইন (কম্পন স্পষ্ট বোঝার জন্য)
+            const platformGrid = new THREE.GridHelper(22, 22, 0x38bdf8, 0x334155);
+            platformGrid.scale.z = 12 / 22;
+            platformGrid.position.y = 0.01;
+            groundGroup.add(platformGrid);
+
+            // সিসমিক তরঙ্গ রিং (Visual Shockwaves)
+            for (let i = 0; i < 3; i++) {
+                const ringGeo = new THREE.RingGeometry(1 + i * 3, 1.15 + i * 3, 48);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: 0xf43f5e,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: 0.0
+                });
+                const ring = new THREE.Mesh(ringGeo, ringMat);
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.y = 0.03;
+                groundGroup.add(ring);
+                seismicWaves.push({ mesh: ring, phase: i * 0.33 });
+            }
+        }
+
+        // ==========================================
+        // ৪. ভবন নির্মাণের ফাংশন (সাধারণ ও স্মার্ট)
+        // ==========================================
+        function buildStructure(isSmart) {
+            const buildingRoot = new THREE.Group();
+            const columnsList = isSmart ? smartColumns : convColumns;
+
+            // ফাউন্ডেশন প্লেট
+            const basePlateGeo = new THREE.BoxGeometry(BUILDING_WIDTH + 0.8, 0.3, BUILDING_DEPTH + 0.8);
+            const basePlateMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+            const basePlate = new THREE.Mesh(basePlateGeo, basePlateMat);
+            basePlate.position.y = 0.15;
+            basePlate.receiveShadow = true;
+            buildingRoot.add(basePlate);
+
+            // মূল সুপারস্ট্রাকচার গ্রুপ (যা দুলবে)
+            const superStructure = new THREE.Group();
+            buildingRoot.add(superStructure);
+
+            let startY = 0.3;
+
+            // যদি স্মার্ট ভবন হয়, তবে ভিত্তির উপরে Base Isolators (রাবার-লিড বিয়ারিং) যোগ করা হবে
+            if (isSmart) {
+                const isolatorHeight = 0.75;
+                const corners = [
+                    [-BUILDING_WIDTH / 2 + 0.3, -BUILDING_DEPTH / 2 + 0.3],
+                    [BUILDING_WIDTH / 2 - 0.3, -BUILDING_DEPTH / 2 + 0.3],
+                    [-BUILDING_WIDTH / 2 + 0.3, BUILDING_DEPTH / 2 - 0.3],
+                    [BUILDING_WIDTH / 2 - 0.3, BUILDING_DEPTH / 2 - 0.3]
+                ];
+
+                corners.forEach(([cx, cz]) => {
+                    const isoGroup = new THREE.Group();
+                    isoGroup.position.set(cx, startY, cz);
+
+                    // রাবার ও স্টিলের স্তরযুক্ত সিলিন্ডার
+                    const layers = 5;
+                    for (let l = 0; l < layers; l++) {
+                        const cylGeo = new THREE.CylinderGeometry(0.42, 0.42, isolatorHeight / layers, 20);
+                        const cylMat = new THREE.MeshStandardMaterial({
+                            color: l % 2 === 0 ? 0x0f172a : 0x38bdf8, // কালো রাবার ও নীল স্টিল প্লেট
+                            roughness: 0.4,
+                            metalness: 0.6
+                        });
+                        const cyl = new THREE.Mesh(cylGeo, cylMat);
+                        cyl.position.y = (l + 0.5) * (isolatorHeight / layers);
+                        isoGroup.add(cyl);
+                    }
+
+                    buildingRoot.add(isoGroup);
+                    baseIsolators.push(isoGroup);
+                });
+
+                startY += isolatorHeight;
+
+                // আইসোলেটরের উপরের ট্রান্সফার স্ল্যাব
+                const transferGeo = new THREE.BoxGeometry(BUILDING_WIDTH + 0.4, 0.35, BUILDING_DEPTH + 0.4);
+                const transferMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+                const transferSlab = new THREE.Mesh(transferGeo, transferMat);
+                transferSlab.position.y = startY + 0.175;
+                transferSlab.castShadow = true;
+                superStructure.add(transferSlab);
+                startY += 0.35;
+            }
+
+            // প্রতিটি তলার ফ্লোর গ্রুপ তৈরি (যাতে উপরের তলাগুলো নিচের তলার চেয়ে বেশি দুলতে পারে)
+            const floorGroups = [];
+            const colOffsets = [
+                [-BUILDING_WIDTH / 2 + 0.25, -BUILDING_DEPTH / 2 + 0.25],
+                [BUILDING_WIDTH / 2 - 0.25, -BUILDING_DEPTH / 2 + 0.25],
+                [-BUILDING_WIDTH / 2 + 0.25, BUILDING_DEPTH / 2 - 0.25],
+                [BUILDING_WIDTH / 2 - 0.25, BUILDING_DEPTH / 2 - 0.25]
+            ];
+
+            for (let f = 0; f < NUM_FLOORS; f++) {
+                const floorGroup = new THREE.Group();
+                floorGroup.position.y = startY + f * FLOOR_HEIGHT;
+                superStructure.add(floorGroup);
+                floorGroups.push(floorGroup);
+
+                // ৪ কোণার কলাম (Columns) - যা স্ট্রেস অনুযায়ী রঙ বদলাবে
+                colOffsets.forEach(([ox, oz]) => {
+                    const colGeo = new THREE.BoxGeometry(0.32, FLOOR_HEIGHT, 0.32);
+                    const colMat = new THREE.MeshStandardMaterial({
+                        color: 0x10b981, // শুরুতে সবুজ (নিরাপদ)
+                        roughness: 0.3,
+                        metalness: 0.2
+                    });
+                    const colMesh = new THREE.Mesh(colGeo, colMat);
+                    colMesh.position.set(ox, FLOOR_HEIGHT / 2, oz);
+                    colMesh.castShadow = true;
+                    floorGroup.add(colMesh);
+                    columnsList.push(colMesh);
+                });
+
+                // তলার ছাদ (Slab)
+                const slabGeo = new THREE.BoxGeometry(BUILDING_WIDTH + 0.2, 0.22, BUILDING_DEPTH + 0.2);
+                const slabMat = new THREE.MeshStandardMaterial({
+                    color: isSmart ? 0xe2e8f0 : 0xcbd5e1,
+                    roughness: 0.5
+                });
+                const slabMesh = new THREE.Mesh(slabGeo, slabMat);
+                slabMesh.position.y = FLOOR_HEIGHT;
+                slabMesh.castShadow = true;
+                slabMesh.receiveShadow = true;
+                floorGroup.add(slabMesh);
+
+                // কাঁচের দেয়াল (Semi-transparent Glass Facade যাতে ভেতরের ড্যাম্পার দেখা যায়)
+                const glassGeo = new THREE.BoxGeometry(BUILDING_WIDTH - 0.1, FLOOR_HEIGHT - 0.25, BUILDING_DEPTH - 0.1);
+                const glassMat = new THREE.MeshPhysicalMaterial({
+                    color: isSmart ? 0x38bdf8 : 0x94a3b8,
+                    transparent: true,
+                    opacity: isSmart ? 0.22 : 0.32,
+                    roughness: 0.1,
+                    metalness: 0.1
+                });
+                const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+                glassMesh.position.y = FLOOR_HEIGHT / 2;
+                floorGroup.add(glassMesh);
+
+                // সাধারণ ভবনে ফাটল (Cracks) দেখানোর জন্য লাল সতর্কতা লাইন
+                if (!isSmart && f < 3) {
+                    const crackGeo = new THREE.BoxGeometry(BUILDING_WIDTH + 0.05, 0.08, 0.08);
+                    const crackMat = new THREE.MeshBasicMaterial({ color: 0xff1e42, transparent: true, opacity: 0 });
+                    const crack = new THREE.Mesh(crackGeo, crackMat);
+                    crack.position.set(0, FLOOR_HEIGHT * 0.5, BUILDING_DEPTH / 2);
+                    crack.rotation.z = (f % 2 === 0 ? 1 : -1) * 0.35;
+                    floorGroup.add(crack);
+                    crackMeshes.push(crack);
+                }
+            }
+
+            // যদি স্মার্ট ভবন হয়, তবে উপরের তলায় Tuned Mass Damper (TMD) যোগ করা হবে
+            if (isSmart) {
+                const topFloor = floorGroups[NUM_FLOORS - 1];
+                tmdGroup = new THREE.Group();
+                tmdGroup.position.set(0, FLOOR_HEIGHT, 0); // ছাদের নিচ থেকে ঝুলবে
+                topFloor.add(tmdGroup);
+
+                // ঝুলন্ত কেবল (Cable/Rod)
+                const cableLen = FLOOR_HEIGHT * 1.45;
+                const cableGeo = new THREE.CylinderGeometry(0.05, 0.05, cableLen, 12);
+                const cableMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.2 });
+                tmdCable = new THREE.Mesh(cableGeo, cableMat);
+                tmdCable.position.y = -cableLen / 2;
+                tmdGroup.add(tmdCable);
+
+                // বিশাল সোনালী পেন্ডুলাম গোলক (Heavy Tuned Mass Sphere)
+                const sphereGeo = new THREE.SphereGeometry(0.85, 32, 32);
+                const sphereMat = new THREE.MeshStandardMaterial({
+                    color: 0xf59e0b,
+                    emissive: 0xb45309,
+                    emissiveIntensity: 0.35,
+                    metalness: 0.85,
+                    roughness: 0.15
+                });
+                tmdSphere = new THREE.Mesh(sphereGeo, sphereMat);
+                tmdSphere.position.y = -cableLen;
+                tmdSphere.castShadow = true;
+                tmdGroup.add(tmdSphere);
+
+                // ছাদের উপরে TMD হাউজিং ফ্রেম
+                const frameGeo = new THREE.BoxGeometry(2.2, 0.4, 2.2);
+                const frameMat = new THREE.MeshStandardMaterial({ color: 0x0284c7 });
+                const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+                frameMesh.position.y = 0.2;
+                topFloor.add(frameMesh);
+            }
+
+            buildingRoot.userData = { superStructure, floorGroups, isSmart };
+            return buildingRoot;
+        }
+
+        // ==========================================
+        // ৫. ফিজিক্স সিমুলেশন লজিক (Coupled Harmonic Oscillators)
+        // ==========================================
+        function updatePhysics(dt) {
+            // সিমুলেশন স্টেপ স্থিতিশীল রাখতে dt সীমাবদ্ধ করা
+            const safeDt = Math.min(dt, 0.04);
+
+            if (simState.isRunning) {
+                simState.time += safeDt;
+                // রিখটার স্কেল থেকে মাটির কম্পনের বিস্তার (Exponential scaling)
+                const amplitude = Math.pow(10, (simState.magnitude - 5.5) * 0.45) * 0.42;
+                const omega = 2 * Math.PI * simState.frequency;
+
+                // বহুমাত্রিক বাস্তবসম্মত ভূমিকম্প তরঙ্গ (Primary + Secondary harmonic)
+                simState.groundX = amplitude * (
+                    0.75 * Math.sin(omega * simState.time) +
+                    0.25 * Math.sin(omega * 1.7 * simState.time + 0.5)
+                );
+            } else {
+                // থামানো অবস্থায় ধীরে ধীরে মাটি স্থির হবে
+                simState.groundX *= 0.9;
+            }
+
+            // মাটির পজিশন আপডেট
+            groundGroup.position.x = simState.groundX;
+
+            // --- ক) সাধারণ ভবনের ফিজিক্স (Natural Frequency ~ 1.8 Hz) ---
+            const wnConv = 2 * Math.PI * 1.8; // অনুনাদ কম্পাঙ্ক (Resonance at 1.8 Hz)
+            const zetaConv = 0.025; // খুব কম ড্যাম্পিং (মাত্র ২.৫%)
+            const accelConv = -2 * zetaConv * wnConv * simState.convV - (wnConv * wnConv) * (simState.convX - simState.groundX);
+            simState.convV += accelConv * safeDt;
+            simState.convX += simState.convV * safeDt;
+
+            // --- খ) স্মার্ট ভবনের ফিজিক্স (Base Isolation + TMD) ---
+            // ১. বেস আইসোলেশন চালু থাকলে ভিত্তির প্রাকৃতিক কম্পাঙ্ক অনেক কমে যায় (0.45 Hz) এবং ড্যাম্পিং বাড়ে
+            const wnBase = simState.baseIsolationEnabled ? (2 * Math.PI * 0.45) : (2 * Math.PI * 1.8);
+            const zetaBase = simState.baseIsolationEnabled ? 0.22 : 0.03;
+
+            const accelBase = -2 * zetaBase * wnBase * simState.smartBaseV - (wnBase * wnBase) * (simState.smartBaseX - simState.groundX);
+            simState.smartBaseV += accelBase * safeDt;
+            simState.smartBaseX += simState.smartBaseV * safeDt;
+
+            // ২. উপরের কাঠামো ও Tuned Mass Damper (TMD) মিথস্ক্রিয়া
+            const wnTop = 2 * Math.PI * 1.8;
+            const zetaTop = simState.tmdEnabled ? 0.28 : 0.03; // TMD শক্তি শোষণ করে ড্যাম্পিং বাড়ায়
+            const tmdCounterForce = simState.tmdEnabled ? -18.0 * simState.tmdAngle : 0;
+
+            const accelTop = -2 * zetaTop * wnTop * simState.smartTopV - (wnTop * wnTop) * (simState.smartTopX - simState.smartBaseX) + tmdCounterForce;
+            simState.smartTopV += accelTop * safeDt;
+            simState.smartTopX += simState.smartTopV * safeDt;
+
+            // ৩. পেন্ডুলাম (TMD) এর বিপরীত দোলন (Out-of-phase oscillation)
+            if (simState.tmdEnabled) {
+                const tmdFreq = 2 * Math.PI * 1.75;
+                const tmdDamp = 0.08;
+                const buildingAccel = accelTop;
+                const alphaTmd = -2 * tmdDamp * tmdFreq * simState.tmdOmega - (tmdFreq * tmdFreq) * simState.tmdAngle - buildingAccel * 0.22;
+                simState.tmdOmega += alphaTmd * safeDt;
+                simState.tmdAngle += simState.tmdOmega * safeDt;
+                // পেন্ডুলাম কোণ সীমাবদ্ধ রাখা
+                simState.tmdAngle = Math.max(-0.65, Math.min(0.65, simState.tmdAngle));
+            } else {
+                simState.tmdAngle *= 0.9;
+            }
+
+            // ==========================================
+            // ৬. 3D ভিজ্যুয়াল আপডেট (Sway, Stress Heatmap, Cracks)
+            // ==========================================
+            // সাধারণ ভবনের আপেক্ষিক বিচ্যুতি (Relative Drift)
+            const convDrift = simState.convX - simState.groundX;
+            const convFloors = convBuilding.userData.floorGroups;
+            convFloors.forEach((fg, idx) => {
+                const factor = Math.pow((idx + 1) / NUM_FLOORS, 1.35);
+                fg.position.x = convDrift * factor;
+                fg.rotation.z = -convDrift * 0.035 * factor;
+            });
+
+            // স্মার্ট ভবনের বিচ্যুতি
+            const baseDrift = simState.smartBaseX - simState.groundX;
+            const topDrift = simState.smartTopX - simState.smartBaseX;
+
+            // বেস আইসোলেটরগুলোর সংকোচন/প্রসারণ অ্যানিমেশন
+            baseIsolators.forEach(iso => {
+                iso.visible = simState.baseIsolationEnabled;
+                if (simState.baseIsolationEnabled) {
+                    iso.position.x = iso.position.x; // বেস প্লেটে স্থির
+                    iso.rotation.z = -baseDrift * 0.45;
+                }
+            });
+
+            smartBuilding.userData.superStructure.position.x = simState.baseIsolationEnabled ? baseDrift : 0;
+            const smartFloors = smartBuilding.userData.floorGroups;
+            smartFloors.forEach((fg, idx) => {
+                const factor = Math.pow((idx + 1) / NUM_FLOORS, 1.35);
+                fg.position.x = topDrift * factor;
+                fg.rotation.z = -topDrift * 0.03 * factor;
+            });
+
+            // TMD পেন্ডুলাম রোটেশন আপডেট
+            if (tmdGroup) {
+                tmdGroup.visible = simState.tmdEnabled;
+                tmdGroup.rotation.z = simState.tmdAngle;
+            }
+
+            // স্ট্রেস (Stress %) হিসাব ও রঙ পরিবর্তন
+            const convStressPct = Math.min(100, Math.round(Math.abs(convDrift) * 48));
+            const smartStressPct = Math.min(100, Math.round(Math.abs(topDrift) * 48));
+
+            updateColumnColors(convColumns, convStressPct);
+            updateColumnColors(smartColumns, smartStressPct);
+
+            // সাধারণ ভবনে ফাটল (Cracks) দেখানো যখন স্ট্রেস ৬৫% ছাড়িয়ে যায়
+            const crackOpacity = convStressPct > 65 ? Math.min(1, (convStressPct - 65) / 25) : 0;
+            crackMeshes.forEach(cm => {
+                cm.material.opacity = crackOpacity;
+            });
+
+            // সিসমিক শকওয়েভ অ্যানিমেশন
+            seismicWaves.forEach(w => {
+                if (simState.isRunning) {
+                    w.phase = (w.phase + safeDt * 0.7) % 1;
+                    const s = 1 + w.phase * 9;
+                    w.mesh.scale.set(s, s, 1);
+                    w.mesh.material.opacity = (1 - w.phase) * 0.45;
+                } else {
+                    w.mesh.material.opacity = 0;
+                }
+            });
+
+            // ড্যাশবোর্ড UI আপডেট
+            updateDashboardUI(convDrift, convStressPct, topDrift, smartStressPct);
+        }
+
+        // কলামের রঙ সবুজ -> হলুদ -> লাল করার ফাংশন
+        function updateColumnColors(columns, stressPct) {
+            const color = new THREE.Color();
+            if (stressPct < 40) {
+                // সবুজ থেকে হলুদ
+                color.setHSL(0.38 - (stressPct / 40) * 0.24, 0.85, 0.48);
+            } else {
+                // হলুদ থেকে লাল
+                const t = Math.min(1, (stressPct - 40) / 50);
+                color.setHSL(0.14 - t * 0.14, 0.9, 0.5);
+            }
+            columns.forEach(col => col.material.color.copy(color));
+        }
+
+        // ড্যাশবোর্ড টেক্সট ও প্রগ্রেস বার আপডেট
+        function updateDashboardUI(convDrift, convStress, smartDrift, smartStress) {
+            const convCm = (Math.abs(convDrift) * 35).toFixed(1);
+            const smartCm = (Math.abs(smartDrift) * 35).toFixed(1);
+
+            document.getElementById('conv-sway').innerText = `${convCm} cm`;
+            document.getElementById('conv-stress').innerText = `${convStress}%`;
+            document.getElementById('conv-bar').style.width = `${convStress}%`;
+
+            const convStatus = document.getElementById('conv-status');
+            if (convStress > 75) {
+                convStatus.innerText = 'ধসের ঝুঁকি! (Critical)';
+                convStatus.className = 'text-[11px] font-bold px-2 py-0.5 rounded bg-rose-500/30 text-rose-300 animate-pulse';
+            } else if (convStress > 40) {
+                convStatus.innerText = 'ক্ষতিগ্রস্ত হচ্ছে';
+                convStatus.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/25 text-amber-300';
+            } else {
+                convStatus.innerText = 'স্থিতিশীল';
+                convStatus.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+            }
+
+            document.getElementById('smart-sway').innerText = `${smartCm} cm`;
+            document.getElementById('smart-stress').innerText = `${smartStress}%`;
+            document.getElementById('smart-bar').style.width = `${smartStress}%`;
+
+            const smartStatus = document.getElementById('smart-status');
+            if (smartStress > 70) {
+                smartStatus.innerText = 'উচ্চ চাপ';
+                smartStatus.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/25 text-amber-300';
+            } else {
+                smartStatus.innerText = 'সম্পূর্ণ নিরাপদ';
+                smartStatus.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+            }
+        }
+
+        // ==========================================
+        // ৭. 3D ফ্লোটিং লেবেল পজিশন প্রজেকশন
+        // ==========================================
+        function updateFloatingLabels() {
+            const topY = NUM_FLOORS * FLOOR_HEIGHT + 2.2;
+            projectToScreen(new THREE.Vector3(convBuilding.position.x + groundGroup.position.x, topY, 0), 'label-left');
+            projectToScreen(new THREE.Vector3(smartBuilding.position.x + groundGroup.position.x, topY, 0), 'label-right');
+        }
+
+        function projectToScreen(vec3, elementId) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            vec3.project(camera);
+            if (vec3.z > 1) {
+                el.style.opacity = '0';
+                return;
+            }
+            const x = (vec3.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-(vec3.y * 0.5) + 0.5) * window.innerHeight;
+            el.style.opacity = '1';
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+        }
+
+        // ==========================================
+        // ৮. UI কন্ট্রোল ও ক্যামেরা প্রিসেট ফাংশনসমূহ
+        // ==========================================
+        function toggleEarthquake() {
+            simState.isRunning = !simState.isRunning;
+            const btnText = document.getElementById('quake-btn-text');
+            const btnIcon = document.getElementById('quake-btn-icon');
+            const btn = document.getElementById('toggle-quake-btn');
+
+            if (simState.isRunning) {
+                btnText.innerText = 'ভূমিকম্প থামান';
+                btnIcon.innerText = '⏸';
+                btn.classList.remove('from-rose-600', 'to-orange-600');
+                btn.classList.add('from-amber-600', 'to-yellow-600');
+            } else {
+                btnText.innerText = 'ভূমিকম্প শুরু করুন';
+                btnIcon.innerText = '▶';
+                btn.classList.remove('from-amber-600', 'to-yellow-600');
+                btn.classList.add('from-rose-600', 'to-orange-600');
+            }
+        }
+
+        function resetSimulation() {
+            simState.isRunning = false;
+            simState.time = 0;
+            simState.groundX = 0;
+            simState.convX = 0;
+            simState.convV = 0;
+            simState.smartBaseX = 0;
+            simState.smartBaseV = 0;
+            simState.smartTopX = 0;
+            simState.smartTopV = 0;
+            simState.tmdAngle = 0;
+            simState.tmdOmega = 0;
+
+            document.getElementById('quake-btn-text').innerText = 'ভূমিকম্প শুরু করুন';
+            document.getElementById('quake-btn-icon').innerText = '▶';
+            const btn = document.getElementById('toggle-quake-btn');
+            btn.classList.remove('from-amber-600', 'to-yellow-600');
+            btn.classList.add('from-rose-600', 'to-orange-600');
+            setCameraView('overview');
+        }
+
+        function setCameraView(view) {
+            document.querySelectorAll('.cam-btn').forEach(b => {
+                b.classList.remove('bg-sky-600', 'text-white', 'font-medium');
+                b.classList.add('text-slate-200');
+            });
+            const activeBtn = document.getElementById(`cam-${view}`);
+            if (activeBtn) {
+                activeBtn.classList.add('bg-sky-600', 'text-white', 'font-medium');
+            }
+
+            if (view === 'overview') {
+                camera.position.set(0, 14, 30);
+                controls.target.set(0, 7, 0);
+            } else if (view === 'base') {
+                // বেস আইসোলেটরের ক্লোজ-আপ ভিউ
+                camera.position.set(6.5, 2.8, 10.5);
+                controls.target.set(6.5, 0.8, 0);
+            } else if (view === 'damper') {
+                // উপরের তলার Tuned Mass Damper ক্লোজ-আপ ভিউ
+                camera.position.set(6.5, 15.5, 10.5);
+                controls.target.set(6.5, 13.5, 0);
+            }
+            controls.update();
+        }
+
+        function toggleGuideModal(show) {
+            const modal = document.getElementById('guide-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        // ইনপুট স্লাইডার ও টগল ইভেন্ট লিসেনার
+        document.getElementById('mag-slider').addEventListener('input', (e) => {
+            simState.magnitude = parseFloat(e.target.value);
+            document.getElementById('mag-value').innerText = simState.magnitude.toFixed(1);
+        });
+
+        document.getElementById('freq-slider').addEventListener('input', (e) => {
+            simState.frequency = parseFloat(e.target.value);
+            document.getElementById('freq-value').innerText = `${simState.frequency.toFixed(1)} Hz`;
+        });
+
+        document.getElementById('toggle-base-iso').addEventListener('change', (e) => {
+            simState.baseIsolationEnabled = e.target.checked;
+        });
+
+        document.getElementById('toggle-tmd').addEventListener('change', (e) => {
+            simState.tmdEnabled = e.target.checked;
+        });
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ==========================================
+        // ৯. মূল অ্যানিমেশন লুপ
+        // ==========================================
+        let lastTime = performance.now();
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = (now - lastTime) / 1000;
+            lastTime = now;
+
+            updatePhysics(dt);
+            controls.update();
+            updateFloatingLabels();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThreeJS();
+            lastTime = performance.now();
+            animate(lastTime);
+        };
+    </script>
+</body>
+</html>
